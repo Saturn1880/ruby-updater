@@ -34,12 +34,19 @@
    reload once so the file boots fresh and this shim boots the saved copy - see the
    reload check at the end of this script. */
 (function(){try{
-  var MY_BUILD=6002;
+  var MY_BUILD=6004;
   var _rubySavedBoot=false;
   try{ _rubySavedBoot=!!window.__rubySavedBoot || (parseInt(localStorage.getItem('rubyos.savedBootFails')||'0',10)>0); }catch(e){}
   if(!_rubySavedBoot){
-    try{ localStorage.setItem('rubyos.fileBuild','6002'); localStorage.setItem('rubyos.fileVersion','6.0.0'); }catch(e){}
+    try{ localStorage.setItem('rubyos.fileBuild','6004'); localStorage.setItem('rubyos.fileVersion','6.0.0'); }catch(e){}
   }
+  /* 6003: the update server moved to Saturn1880/blackout-os-updater. A saved
+     update-server URL or community-catalog URL still naming the old
+     ruby-updater repo is re-pointed at the new home, so a copy that had the
+     old URL saved can never be stranded checking the old server. A saved URL
+     naming any other server is left exactly as it is. */
+  try{ var _osUpd=localStorage.getItem('ruby.updateUrl'); if(_osUpd && _osUpd.indexOf('ruby-updater')>=0) localStorage.setItem('ruby.updateUrl','https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json'); }catch(e){}
+  try{ var _osCat=localStorage.getItem('ruby.community.catalog'); if(_osCat && _osCat.indexOf('ruby-updater')>=0) localStorage.removeItem('ruby.community.catalog'); }catch(e){}
   /* 5.9.34 FORCED MIGRATION: the user saved a NEWER version as a file (the
      "Save as file (new bookmark)" step) from a copy hosted by an older file.
      This file is a replaced old copy: show the migration lock instead of
@@ -1189,6 +1196,7 @@ function setupFinish(){
 }
 function rubyShowSetupOrLock(){
   const boot=document.getElementById('bootScreen'); if(boot){ boot.classList.add('hide'); boot.style.display='none'; }
+  var _deskNow=document.getElementById('desktop'); if(_deskNow&&_deskNow.classList.contains('active')){ return; } /* 6004: already signed in - a late boot timer must never re-raise the lock screen over the desktop */
   var _forceSetup=false; try{ _forceSetup = sessionStorage.getItem('ruby.forceSetup')==='1'; if(_forceSetup) sessionStorage.removeItem('ruby.forceSetup'); }catch(e){}
   if(_forceSetup){
     const s=document.getElementById('setupScreen'); if(s) s.style.display='flex'; setupRender(0); return;
@@ -1941,7 +1949,8 @@ function getAppContent(appId){
  if(appId.indexOf('custom_')===0 || appId==='vm' || appId==='isle'){
   const ca=(appId==='vm') ? {html:(window.RUBY_VM_HTML||'')} : (appId==='isle') ? {html:(window.RUBY_ISLE_HTML||'')} : (Store.get('ruby.custom.apps',[])||[]).find(x=>x.id===appId);
   if(!ca) return `<div class="card"><p class="mute">Custom app not found.</p></div>`;
-  const url=URL.createObjectURL(new Blob([ca.html],{type:'text/html'}));
+  var isleHtml=(appId==='isle'&&typeof window.__isleInjectSaveBridge==='function')?window.__isleInjectSaveBridge(ca.html):ca.html;
+  const url=URL.createObjectURL(new Blob([isleHtml],{type:'text/html'}));
   return `<div class="card" style="padding:0;overflow:hidden"><iframe src="${url}" style="width:100%;height:${appId==='isle'?620:(appId==='vm'?640:520)}px;border:0;background:#0a0a0c"></iframe></div>`;
  }
  switch(appId){
@@ -3024,7 +3033,7 @@ function initStore(){
 
 /* ===== COMMUNITY APPS - App Number system (4.9.3 - SIMPLE) ===== */
 /* One file only: apps.json holds number + name + desc + code. No .rubyapp file, no apps/ folder. */
-function rubyCommunityUrl(){ try{ return Store.get('ruby.community.catalog','https://saturn1880.github.io/ruby-updater/apps.json'); }catch(e){ return 'https://saturn1880.github.io/ruby-updater/apps.json'; } }
+function rubyCommunityUrl(){ try{ return Store.get('ruby.community.catalog','https://saturn1880.github.io/blackout-os-updater/apps.json'); }catch(e){ return 'https://saturn1880.github.io/blackout-os-updater/apps.json'; } }
 function rubyCommunityNum(a,i){ const n=parseInt(a && (a.number!=null?a.number:a.id)); if(!isNaN(n)) return n; return i+1; }
 function rubyCommunityGetNum(a){ return (a && a._num!=null) ? a._num : rubyCommunityNum(a,0); }
 function rubyCommunityPostFill(){
@@ -7473,7 +7482,7 @@ function initClockApp(){
 
 // ==================== SETTINGS + UPDATE SYSTEM (rebuilt) ====================
 const RUBY_VERSION='6.0.0';
-const RUBY_OS_INFO={name:'Blackout OS',fullName:'Blackout OS',edition:'Android Official',version:'6.0.0',build:'6002',buildLabel:'Build 6002 - The official Blackout OS logo arrives on the boot, login and bug screens; also includes Notification Settings, the Debug Menu and Gmail sync in Black Mail',created:'2026',lastUpdated:'November 30, 2026',owner:'Wyatt Watson',storage:'80 GB built in - more with Black Coins storage plans',runsOn:'Any modern web browser - one HTML file, no install',data:'Saved on this device only'};
+const RUBY_OS_INFO={name:'Blackout OS',fullName:'Blackout OS',edition:'Android Official',version:'6.0.0',build:'6004',buildLabel:'Build 6004 - Black Isle saves now really save: Blackout OS keeps your island, gems and progress and hands them back every time you open the game. Also fixed: a stuck invisible lock screen that could swallow clicks after signing in, and the welcome tour coming back after you skipped or finished it. The developer code is now blackoutdev (capitals do not matter). Also includes the move to the blackout-os-updater repository, the official Blackout OS logo, Notification Settings, the Debug Menu and Gmail sync in Black Mail',created:'2026',lastUpdated:'November 30, 2026',owner:'Wyatt Watson',storage:'80 GB built in - more with Black Coins storage plans',runsOn:'Any modern web browser - one HTML file, no install',data:'Saved on this device only'};
 function rubyVersionRows(){
  var br=((navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/)||['Unknown browser'])[0]).replace('Edg/','Edge/');
  var appsCount=0, storeCount=0;
@@ -7535,7 +7544,7 @@ function settingsHTML(){
  <div class="card"><h4>Reset</h4><div class="mute" style="margin-bottom:8px">Erases every Ruby setting, file and note on this device.</div><button class="btn" id="rsWipe" onclick="rsWipe()">Reset Ruby to factory settings</button></div>
 </section>
 <section class="rs-p" id="rsP_updates">
- <div class="card"><h4>Black Updater - Check for updates</h4><div class="mute">Your update server is already built in. Just tap Check for updates - if a newer version exists, Blackout OS shows the updating screen and switches to it right here. No file to open.</div><div class="row" style="margin:8px 0;align-items:center"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><b>Automatic updates: ALWAYS ON</b></label><span class="mute" style="font-size:12px">You can't turn this off. Blackout OS checks for updates and updates by itself every time you boot it up - so you always get the latest version. This stays on until Blackout OS becomes a full OS you can download on a real computer without the browser, because Chrome has a bug that takes you back to an older version.</span></div><div class="row" style="margin:10px 0"><button class="btn primary" onclick="rubyCheckForUpdates()">Check for updates</button><button class="btn" id="updateDownloadBtn" style="display:none" onclick="rubyDownloadUpdate()">Download update</button><button class="btn" id="updateFallbackBtn" style="display:none" onclick="rs$('updateFileInput').click()">Use a Black Updater file instead</button></div><div class="row" style="margin:10px 0"><a class="btn" id="driveUpdateBtn" href="https://drive.google.com/drive/folders/1YHmfbPknmu0WJ3A9Ryl68pNgeecloXIL" target="_blank" rel="noopener">Get the latest update (Google Drive)</a></div><div class="mute">Opens the newest Blackout OS file from Google Drive — download it and open it to update. Works even where GitHub is blocked.</div><div class="mute" id="updateCheckStatus">Not checked yet.</div><div class="mute" id="savedUpdateStatus" style="margin-top:10px"></div><div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn" onclick="rubySaveCurrentVersionFile()">Save current version as file</button><button class="btn" onclick="rubyRemoveSavedUpdate()">Remove saved update</button></div><div style="margin-top:10px"><div class="mute" style="margin-bottom:4px">Update server URL - already filled in with your Black Updater server. Change it only if you move your repo:</div><input id="updateServerUrl" class="input" placeholder="https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json" style="width:100%"><div class="row" style="margin-top:6px"><button class="btn" onclick="rubySaveUpdateUrl()">Save URL</button><button class="btn" onclick="rubyResetUpdateUrl()">Reset update server URL</button></div><div class="mute" style="margin-top:8px">Your server is already set up. For every new release, just upload the new .html + edit version.json in your ruby-updater repo - every Blackout OS will see it.</div></div><div class="card"><h4>Black Updater - Install from a file</h4><div class="mute">Choose a .rubyupdate, .json, .ruby, .zip, .html or .htm file. If it contains a new OS page, a Download new version button will appear in the log below.</div>
+ <div class="card"><h4>Black Updater - Check for updates</h4><div class="mute">Your update server is already built in. Just tap Check for updates - if a newer version exists, Blackout OS shows the updating screen and switches to it right here. No file to open.</div><div class="row" style="margin:8px 0;align-items:center"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><b>Automatic updates: ALWAYS ON</b></label><span class="mute" style="font-size:12px">You can't turn this off. Blackout OS checks for updates and updates by itself every time you boot it up - so you always get the latest version. This stays on until Blackout OS becomes a full OS you can download on a real computer without the browser, because Chrome has a bug that takes you back to an older version.</span></div><div class="row" style="margin:10px 0"><button class="btn primary" onclick="rubyCheckForUpdates()">Check for updates</button><button class="btn" id="updateDownloadBtn" style="display:none" onclick="rubyDownloadUpdate()">Download update</button><button class="btn" id="updateFallbackBtn" style="display:none" onclick="rs$('updateFileInput').click()">Use a Black Updater file instead</button></div><div class="row" style="margin:10px 0"><a class="btn" id="driveUpdateBtn" href="https://drive.google.com/drive/folders/1YHmfbPknmu0WJ3A9Ryl68pNgeecloXIL" target="_blank" rel="noopener">Get the latest update (Google Drive)</a></div><div class="mute">Opens the newest Blackout OS file from Google Drive — download it and open it to update. Works even where GitHub is blocked.</div><div class="mute" id="updateCheckStatus">Not checked yet.</div><div class="mute" id="savedUpdateStatus" style="margin-top:10px"></div><div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn" onclick="rubySaveCurrentVersionFile()">Save current version as file</button><button class="btn" onclick="rubyRemoveSavedUpdate()">Remove saved update</button></div><div style="margin-top:10px"><div class="mute" style="margin-bottom:4px">Update server URL - already filled in with your Black Updater server. Change it only if you move your repo:</div><input id="updateServerUrl" class="input" placeholder="https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json" style="width:100%"><div class="row" style="margin-top:6px"><button class="btn" onclick="rubySaveUpdateUrl()">Save URL</button><button class="btn" onclick="rubyResetUpdateUrl()">Reset update server URL</button></div><div class="mute" style="margin-top:8px">Your server is already set up. For every new release, just upload the new .html + edit version.json in your blackout-os-updater repo - every Blackout OS will see it.</div></div><div class="card"><h4>Black Updater - Install from a file</h4><div class="mute">Choose a .rubyupdate, .json, .ruby, .zip, .html or .htm file. If it contains a new OS page, a Download new version button will appear in the log below.</div>
   <div class="row" style="margin:10px 0"><input type="file" id="updateFileInput" accept=".ruby,.json,.zip,.rubyupdate,.html,.htm" style="display:none"><button class="btn primary" onclick="rs$('updateFileInput').click()">Choose Black Updater file</button><button class="btn" onclick="createUpdatePackage()">Export Black Updater package</button></div>
   <div id="updateProgressWrap" style="display:none"><div class="row" style="justify-content:space-between"><span class="kbd" id="updateStatus">Ready</span><span class="mute"><b id="updatePercent">0%</b> - <span id="updateETA"></span></span></div><div class="update-progress"><div class="update-progress-bar" id="updateBar"></div><div class="update-progress-text" id="updateBarText"></div></div></div>
   <div class="update-log" id="updateLog" style="max-height:220px"></div></div>
@@ -7786,7 +7795,7 @@ function createUpdatePackage(){
 }
 /* ===== AUTOMATIC UPDATES - check a version.json on the internet, download the new OS if there is one ===== */
 var __rubyUpdateInfo=null;
-var RUBY_UPDATE_SERVER='https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json';
+var RUBY_UPDATE_SERVER='https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json';
 function rubyUpdateUrl(){ try{ var s=(localStorage.getItem('ruby.updateUrl')||'').trim(); if(s && s.indexOf('version.json')>=0) return s; return RUBY_UPDATE_SERVER; }catch(e){ return RUBY_UPDATE_SERVER; } }
 function rubyLoadUpdateUrl(){ var inp=rs$('updateServerUrl'); if(inp) inp.value=rubyUpdateUrl(); }
 function rubySaveUpdateUrl(){ var inp=rs$('updateServerUrl'); var url=inp?inp.value.trim():''; try{ localStorage.setItem('ruby.updateUrl',url); }catch(e){} var st=rs$('updateCheckStatus'); if(st) st.textContent=url?'Update server URL saved. Tap Check for updates.':'Using the built-in update server.'; }
@@ -7796,8 +7805,8 @@ function rubyUpdateUrlList(){
   function add(u){ if(u && list.indexOf(u)<0) list.push(u); }
   try{ var saved=(localStorage.getItem('ruby.updateUrl')||'').trim(); if(saved && saved.indexOf('version.json')>=0) add(saved); }catch(e){}
   try{ if(typeof RUBY_UPDATE_SERVER==='string' && RUBY_UPDATE_SERVER) add(RUBY_UPDATE_SERVER); }catch(e){}
-  add('https://saturn1880.github.io/ruby-updater/version.json');
-  add('https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json');
+  add('https://saturn1880.github.io/blackout-os-updater/version.json');
+  add('https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json');
   return list;
 }
 function rubyResetUpdateUrl(){
@@ -7837,9 +7846,9 @@ function rubyCheckForUpdates(){
       }
       var dlUrl=data.downloadUrl||'';
       var bases=[url];
-      if(url.indexOf('version.json')>=0) bases.push(url.replace('version.json','RubyOS-v'+latest+'.html'));
-      if(url.indexOf('raw.githubusercontent.com')>=0) bases.push(url.replace('raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json','saturn1880.github.io/ruby-updater/RubyOS-v'+latest+'.html'));
-      if(url.indexOf('saturn1880.github.io')>=0) bases.push(url.replace('saturn1880.github.io/ruby-updater/version.json','raw.githubusercontent.com/Saturn1880/ruby-updater/main/RubyOS-v'+latest+'.html'));
+      if(url.indexOf('version.json')>=0) bases.push(url.replace('version.json','BlackoutOS-v'+latest+'.html'));
+      if(url.indexOf('raw.githubusercontent.com')>=0) bases.push(url.replace('raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json','saturn1880.github.io/blackout-os-updater/BlackoutOS-v'+latest+'.html'));
+      if(url.indexOf('saturn1880.github.io')>=0) bases.push(url.replace('saturn1880.github.io/blackout-os-updater/version.json','raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/BlackoutOS-v'+latest+'.html'));
       try{ window.__dbgUpd&&window.__dbgUpd('update-found','Update available: Blackout OS '+latest+' (you have '+cur+')', latest); }catch(e){}
       __rubyUpdateInfo={version:latest,build:data.build||'',downloadUrl:dlUrl||bases[1]||'',changelog:data.changelog||'',_bases:bases};
       if(st) st.textContent='Update available: '+latest+' (you have '+cur+')'+(__rubyUpdateInfo.changelog?' - '+__rubyUpdateInfo.changelog:'')+' - see the popup at the bottom of the screen.';
@@ -7896,9 +7905,9 @@ function rubyStartInPlaceUpdate(dlUrl, latest, bases){
   function addU(u){ if(u && tryUrls.indexOf(u)<0) tryUrls.push(u); }
   addU(dlUrl);
   if(bases){ bases.forEach(addU); }
-  if(dlUrl && dlUrl.indexOf('RubyOS-v')>=0){
-    if(dlUrl.indexOf('saturn1880.github.io')>=0) addU(dlUrl.replace('saturn1880.github.io/ruby-updater/','raw.githubusercontent.com/Saturn1880/ruby-updater/main/'));
-    if(dlUrl.indexOf('raw.githubusercontent.com')>=0) addU(dlUrl.replace('raw.githubusercontent.com/Saturn1880/ruby-updater/main/','saturn1880.github.io/ruby-updater/'));
+  if(dlUrl && dlUrl.indexOf('BlackoutOS-v')>=0){
+    if(dlUrl.indexOf('saturn1880.github.io')>=0) addU(dlUrl.replace('saturn1880.github.io/blackout-os-updater/','raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/'));
+    if(dlUrl.indexOf('raw.githubusercontent.com')>=0) addU(dlUrl.replace('raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/','saturn1880.github.io/blackout-os-updater/'));
   }
   if(!tryUrls.length){ window.__rubyUpdating=false; if(st) st.textContent='No download link in the update info. Tap Download update to try again.'; var d0=rs$('updateDownloadBtn'); if(d0) d0.style.display=''; return; }
   rubyUpdatingOverlay(); rubyUpdatingProgress(5,'Downloading update...');
@@ -7908,7 +7917,7 @@ function rubyStartInPlaceUpdate(dlUrl, latest, bases){
     if(ui>=tryUrls.length){
       clearInterval(timer); window.__rubyUpdating=false; rubyHideUpdatingOverlay();
       try{ window.__dbgUpd&&window.__dbgUpd('failed','Blackout OS '+latest+' was found, but the update file could not be downloaded.'); }catch(e){}
-      if(st) st.textContent='Update found (version '+latest+') but the HTML file is not on GitHub yet - upload BOTH RubyOS-v'+latest+'.html AND version.json to your ruby-updater repo, then tap Check for updates again. Or tap Download update / Use a Black Updater file instead.';
+      if(st) st.textContent='Update found (version '+latest+') but the HTML file is not on GitHub yet - upload BOTH BlackoutOS-v'+latest+'.html AND version.json to your blackout-os-updater repo, then tap Check for updates again. Or tap Download update / Use a Black Updater file instead.';
       var dl=rs$('updateDownloadBtn'); if(dl) dl.style.display='';
       var fb=rs$('updateFallbackBtn'); if(fb) fb.style.display='';
       return;
@@ -8905,7 +8914,8 @@ function rubyResumeUpdatedVersion(){
         b.classList.add('hide');
         window.setTimeout(function(){
           b.style.display='none';
-          if(lock){ lock.classList.add('active'); try{ if(typeof initLockScreen==='function') initLockScreen(); }catch(e){} }
+          var deskW=document.getElementById('desktop');
+          if(lock&&!(deskW&&deskW.classList.contains('active'))){ lock.classList.add('active'); try{ if(typeof initLockScreen==='function') initLockScreen(); }catch(e){} }
         },650);
       }
     },6500);
@@ -10953,7 +10963,7 @@ window.RUBY_VM_HTML = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta ch
 <!-- 4.9.19 PATCH - Wyatt fixes Nov 17 -->
 <script>
 /* 5.9.32 GLOBAL FIXES */
-window.RUBY_VERSION='6.0.0'; window.MY_BUILD=6002;
+window.RUBY_VERSION='6.0.0'; window.MY_BUILD=6004;
 window.RUBY_PRELOADED_TOKEN='rubyos-preloaded-public-2026';
 
 window.RUBY_COMPUTER_NAME = window.RUBY_COMPUTER_NAME || ('BlackoutOS-Computer-' + (Math.floor(Math.random()*90)+10));
@@ -11145,7 +11155,7 @@ window.rubySetWeatherCity=function(){
   // Update check on boot - auto updates always on, but ask Yes/No once
   setTimeout(function(){
     try{
-      window.__dbgUpdFetch('https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json',{},15000).then(function(r){return r.json()}).then(function(v){
+      window.__dbgUpdFetch('https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json',{},15000).then(function(r){return r.json()}).then(function(v){
         if(v && v.version && typeof window.rubyNotifyOsUpdate==='function'){ window.rubyNotifyOsUpdate(v); }
       }).catch(function(){});
     }catch(e){}
@@ -11363,9 +11373,9 @@ function rubyTerminalSyncFolders(){
 <script>
 /* 4.9.19 GitHub Messages + Calls Relay - TEMP SHUTDOWN until Wyatt gets code in */
 var RUBY_MSG_PHONE_SHUTDOWN=false; // 4.9.19 - re-enabled with preloaded token // true = Messages + Phone are SHUT DOWN, show Closed screen only. Set to false when Wyatt gets the relay code in.
-var RUBY_MSG_RELAY_URL='https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/ruby-messages.json';
-var RUBY_MSG_PAGES_URL='https://saturn1880.github.io/ruby-updater/ruby-messages.json';
-var RUBY_MSG_API_URL='https://api.github.com/repos/Saturn1880/ruby-updater/contents/ruby-messages.json';
+var RUBY_MSG_RELAY_URL='https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/ruby-messages.json';
+var RUBY_MSG_PAGES_URL='https://saturn1880.github.io/blackout-os-updater/ruby-messages.json';
+var RUBY_MSG_API_URL='https://api.github.com/repos/Saturn1880/blackout-os-updater/contents/ruby-messages.json';
 var rubyMsgSeenIds={}; try{ rubyMsgSeenIds=JSON.parse(localStorage.getItem('ruby.msg.seen')||'{}'); }catch(e){ rubyMsgSeenIds={}; }
 function rubyMsgGetName(){ try{ return Store.get('ruby.displayName','')||localStorage.getItem('ruby.displayName')||''; }catch(e){ return ''; } }
 function rubyMsgSaveName(){ var inp=document.getElementById('msgMyNameInput'); var n=inp?inp.value.trim():''; if(!n){ alert('Type your name first'); return; } try{ Store.set('ruby.displayName',n); localStorage.setItem('ruby.displayName',n); }catch(e){} alert('Saved - other person will see: '+n); }
@@ -11545,7 +11555,7 @@ function cmpV(a,b){
   for(i=0;i<Math.max(pa.length,pb.length);i++){ x=parseInt(pa[i],10)||0; y=parseInt(pb[i],10)||0; if(x>y) return 1; if(x<y) return -1; }
   return 0;
 }
-function canonUrl(v){ return 'https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/RubyOS-v'+v+'.html'; }
+function canonUrl(v){ return 'https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/BlackoutOS-v'+v+'.html'; }
 
 /* ---------- update state ---------- */
 function getCount(){ var n=parseInt(lsGet('rubyos.updateCount')||'0',10); return isNaN(n)?0:n; }
@@ -11627,7 +11637,7 @@ function checkServer(done){
   var label='Update server check';
   try{
     if(typeof fetch!=='function'){ done({key:'server', skip:true, label:label+' (skipped)'}); return; }
-    var url='https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json';
+    var url='https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json';
     try{ var saved=lsGet('ruby.updateUrl'); if(saved && saved.indexOf('version.json')>=0) url=saved; }catch(e){}
     url+=(url.indexOf('?')>=0?'&':'?')+'t='+Date.now();
     var ctrl=null, to=null, finished=false;
@@ -11720,7 +11730,7 @@ function showRedScreen(failedLabels, mode, stable){
   if(mode==='retry'){
     buttons='<button id="rugRetryBtn" style="min-height:46px;padding:0 22px;background:#fff;color:#2c2c33;border:0;border-radius:10px;font-weight:800;cursor:pointer;font-size:15px">↻ Refresh and try again</button>';
   } else if(mode==='manual'){
-    buttons='<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a href="https://github.com/Saturn1880/ruby-updater" style="min-height:46px;padding:12px 18px;background:#fff;color:#2c2c33;border-radius:10px;font-weight:800;text-decoration:none;font-size:15px;box-sizing:border-box">Get a fresh Blackout OS</a><button id="rugRetryBtn" style="min-height:46px;padding:0 22px;background:#2c2c33;color:#fff;border:2px solid #fff;border-radius:10px;font-weight:800;cursor:pointer;font-size:15px">Keep trying</button></div>';
+    buttons='<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a href="https://github.com/Saturn1880/blackout-os-updater" style="min-height:46px;padding:12px 18px;background:#fff;color:#2c2c33;border-radius:10px;font-weight:800;text-decoration:none;font-size:15px;box-sizing:border-box">Get a fresh Blackout OS</a><button id="rugRetryBtn" style="min-height:46px;padding:0 22px;background:#2c2c33;color:#fff;border:2px solid #fff;border-radius:10px;font-weight:800;cursor:pointer;font-size:15px">Keep trying</button></div>';
   }
   o.innerHTML=rugDiamond(72,'#e8e8ec')
     +'<div style="font-size:26px;font-weight:800">Sorry, Blackout OS has hit a roadblock</div>'
@@ -11949,7 +11959,7 @@ try{
 (function(){
 'use strict';
 var APP_UPDATE_MS = 30000; /* every app gets 30 seconds to update */
-var UPDATES_URL = 'https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/app-updates.json';
+var UPDATES_URL = 'https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/app-updates.json';
 var LIVE = [];
 try { LIVE = JSON.parse(localStorage.getItem('rubyos.appUpdatesCatalog') || '[]'); } catch(err){ LIVE = []; }
 /* Bundled app update: Settings 1.1 ships inside this file, so it is offered
@@ -12334,12 +12344,12 @@ window.rubyNotifyOsUpdate=function(v){
   try{
     if(!v || !v.version) return;
     if(cmp(v.version, curVer())<=0) return;
-    var url='https://raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json';
+    var url='https://raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json';
     try{ if(typeof rubyUpdateUrl==='function') url=rubyUpdateUrl(); }catch(e){}
     var bases=[url];
-    if(url.indexOf('version.json')>=0) bases.push(url.replace('version.json','RubyOS-v'+v.version+'.html'));
-    if(url.indexOf('raw.githubusercontent.com')>=0) bases.push(url.replace('raw.githubusercontent.com/Saturn1880/ruby-updater/main/version.json','saturn1880.github.io/ruby-updater/RubyOS-v'+v.version+'.html'));
-    if(url.indexOf('saturn1880.github.io')>=0) bases.push(url.replace('saturn1880.github.io/ruby-updater/version.json','raw.githubusercontent.com/Saturn1880/ruby-updater/main/RubyOS-v'+v.version+'.html'));
+    if(url.indexOf('version.json')>=0) bases.push(url.replace('version.json','BlackoutOS-v'+v.version+'.html'));
+    if(url.indexOf('raw.githubusercontent.com')>=0) bases.push(url.replace('raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/version.json','saturn1880.github.io/blackout-os-updater/BlackoutOS-v'+v.version+'.html'));
+    if(url.indexOf('saturn1880.github.io')>=0) bases.push(url.replace('saturn1880.github.io/blackout-os-updater/version.json','raw.githubusercontent.com/Saturn1880/blackout-os-updater/main/BlackoutOS-v'+v.version+'.html'));
     window.rubyShowUpdateNotice({ version:String(v.version), downloadUrl: v.downloadUrl||bases[1]||'', _bases:bases });
   }catch(e){}
 };
@@ -12417,7 +12427,7 @@ window.__megaBuyPlan=function(gb,price){
 };
 
 /* ---------------- Developer code ---------------- */
-var MEGA_DEV_CODE='187645%%';
+var MEGA_DEV_CODE='blackoutdev';
 var MEGA_DEV_GOLD='#d4af37';
 window.__megaDev=function(){ return lsRaw('ruby.mega.dev','')==='1'; };
 
@@ -12428,7 +12438,7 @@ window.__megaDevRedeem=function(){
   if(window.__megaDev()) return true;
   var inp=document.getElementById('megaDevCode'); var msg=document.getElementById('megaDevMsg');
   var v=inp?(inp.value||'').trim():'';
-  if(v!==MEGA_DEV_CODE){ if(msg) msg.textContent="That code doesn't work."; return false; }
+  if(v.toLowerCase()!==MEGA_DEV_CODE){ if(msg) msg.textContent="That code doesn't work."; return false; }
   lsRawSet('ruby.mega.dev','1');
   devGoldThemePush();
   try{ var a=profActive(); if(a) window.__megaUpdateProfile(a.id,{color:MEGA_DEV_GOLD}); }catch(e){}
@@ -15424,7 +15434,9 @@ function openWizard(){
     $('ideasWizBack').onclick=function(){ WIZ_STEP=Math.max(0,WIZ_STEP-1); renderWizard(); };
     $('ideasWizNext').onclick=function(){ var steps=wizardSteps(); if(WIZ_STEP>=steps.length-1){ finishWizard(); } else { WIZ_STEP++; renderWizard(); } };
   }
-  WIZ_STEP=0; ov.style.display='flex'; renderWizard();
+  WIZ_STEP=0;
+  try{ renderWizard(); ov.style.display='flex'; }
+  catch(e){ ov.style.display='none'; try{ IrawSet('wizardDone','1'); }catch(e2){} } /* 6004: render first, show only on success - the overlay can never sit up empty and eat clicks */
 }
 function renderWizard(){
   var steps=wizardSteps(); var s=steps[WIZ_STEP]; var body=$('ideasWizBody'); if(!body) return;
@@ -15439,7 +15451,7 @@ function renderWizard(){
   $('ideasWizNext').textContent=WIZ_STEP>=steps.length-1?'Finish':'Next';
 }
 window.__ideasWizTheme=function(c){ if(typeof rubySetTheme==='function') rubySetTheme(c); else if(typeof rubyApplyTheme==='function') rubyApplyTheme(c); };
-function finishWizard(){ if($('ideasWizHide')&&$('ideasWizHide').checked) IrawSet('wizardDone','1'); closeWizard(); }
+function finishWizard(){ IrawSet('wizardDone','1'); closeWizard(); } /* 6004: finishing OR skipping the tour marks it done - it never auto-opens again */
 function closeWizard(){ var ov=$('ideasWizard'); if(ov) ov.style.display='none'; }
 window.__ideasOpenWizard=openWizard; window.__ideasCloseWizard=closeWizard;
 
@@ -15608,7 +15620,7 @@ window.__ideasDiagnose=function(){
   var out=$('ideasDiagOut'); if(!out) return;
   out.textContent='Checking connection…';
   var t0=Date.now();
-  fetch('https://saturn1880.github.io/ruby-updater/version.json',{cache:'no-store'}).then(function(r){
+  fetch('https://saturn1880.github.io/blackout-os-updater/version.json',{cache:'no-store'}).then(function(r){
     out.textContent='Reached the Blackout OS update server in '+(Date.now()-t0)+' ms (HTTP '+r.status+'). Connection quality looks fine.';
   }).catch(function(){ out.textContent='Could not reach the update server — you may be offline, or the school network is blocking it. Blackout OS itself still works offline.'; });
 };
@@ -22795,5 +22807,144 @@ else boot();
 })();
 </script>
 
+
+<script>
+/* =====================================================================
+   Build 6004 fixes (buildfix layer):
+   1) Black Isle save bridge. The Isle runs in a blob: iframe; at file://
+      that frame's origin is opaque, so the game's localStorage is NOT
+      the host's and every open used to start a new game. The host now
+      injects a seed (the stored save) + a localStorage shim into the
+      frame's HTML at creation time; the game code itself is untouched.
+      The shim keeps the save in memory and posts every write back to
+      the host over a token/source-checked postMessage bridge (the same
+      pattern as Pay the Buy); the host persists it under the game's own
+      keys. On a New Game wipe the host re-creates the frame from a
+      fresh blob so the cleared save cannot resurrect from the seed.
+   2) Lock-screen invariant: after login the lock screen can never sit
+      active over the desktop (the boot/login race guards live in
+      rubyShowSetupOrLock and the boot watchdog; this enforcer is the
+      belt-and-braces net for any path that still raises both).
+   ===================================================================== */
+(function(){
+'use strict';
+
+/* ---------------- lock-screen invariant enforcer ---------------- */
+function lockGuardFix(){
+  try{
+    var lock=document.getElementById('lockScreen'), desk=document.getElementById('desktop');
+    if(lock&&desk&&lock.classList.contains('active')&&desk.classList.contains('active')){
+      lock.classList.remove('active');
+    }
+  }catch(e){}
+}
+try{
+  var lgObs=new MutationObserver(lockGuardFix);
+  ['lockScreen','desktop'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) lgObs.observe(el,{attributes:true,attributeFilter:['class']});
+  });
+}catch(e){}
+try{ setInterval(lockGuardFix,1000); }catch(e){}
+lockGuardFix();
+window.__rubyLockGuard=lockGuardFix;
+
+/* ---------------- Black Isle save bridge ---------------- */
+var ISLE_SAVE_KEYS=['rubyisle.save.v1','rubyisle.settings'];
+
+function __isleSaveShim(){
+  var TAG='rubyisle-save', token=null, queue=[], tries=0;
+  var mem={};
+  var seed=(typeof window.__ISLE_SAVE_SEED!=='undefined'&&window.__ISLE_SAVE_SEED)||{};
+  for(var k in seed){ if(typeof seed[k]==='string') mem[k]=seed[k]; }
+  function post(m){ m.tag=TAG; if(token) m.token=token; try{ window.parent.postMessage(m,'*'); }catch(e){} }
+  function sendWrite(key,value){ if(token) post({type:'save-write',key:key,value:value}); else queue.push({type:'save-write',key:key,value:value}); }
+  function sendClear(key){ if(token) post({type:'save-clear',key:key}); else queue.push({type:'save-clear',key:key}); }
+  function flush(){ if(!token) return; var q=queue; queue=[]; for(var i=0;i<q.length;i++){ q[i].tag=TAG; q[i].token=token; try{ window.parent.postMessage(q[i],'*'); }catch(e){} } }
+  var store={
+    getItem:function(k){ k=String(k); return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null; },
+    setItem:function(k,v){ k=String(k); v=String(v); mem[k]=v; sendWrite(k,v); },
+    removeItem:function(k){ k=String(k); if(Object.prototype.hasOwnProperty.call(mem,k)) delete mem[k]; sendClear(k); },
+    clear:function(){ var ks=Object.keys(mem); mem={}; for(var i=0;i<ks.length;i++) sendClear(ks[i]); },
+    key:function(i){ var ks=Object.keys(mem); return (i>=0&&i<ks.length)?ks[i]:null; }
+  };
+  try{ Object.defineProperty(store,'length',{get:function(){ return Object.keys(mem).length; }}); }catch(e){}
+  var ok=false;
+  try{ Object.defineProperty(window,'localStorage',{value:store,configurable:true}); ok=(window.localStorage===store); }catch(e){}
+  if(!ok){ try{ window.localStorage=store; }catch(e){} }
+  window.addEventListener('message',function(e){
+    var d=e&&e.data; if(!d||d.tag!==TAG) return;
+    if(e.source!==window.parent) return;
+    if(d.type==='save-init'&&d.token){ token=String(d.token); flush(); }
+  });
+  function hello(){ post({type:'save-hello'}); }
+  hello();
+  var ht=setInterval(function(){ if(token){ clearInterval(ht); return; } tries++; if(tries>40){ clearInterval(ht); return; } hello(); },500);
+}
+
+window.__isleInjectSaveBridge=function(html){
+  try{
+    if(typeof html!=='string'||!html) return html;
+    var seed={};
+    for(var i=0;i<ISLE_SAVE_KEYS.length;i++){
+      var v=null; try{ v=localStorage.getItem(ISLE_SAVE_KEYS[i]); }catch(e){}
+      if(v!=null) seed[ISLE_SAVE_KEYS[i]]=v;
+    }
+    var seedJson=JSON.stringify(seed).replace(/<\//g,'<\\/');
+    var inject='<script>window.__ISLE_SAVE_SEED='+seedJson+';<\/script>'
+      +'<script>('+__isleSaveShim.toString()+')();<\/script>';
+    var idx=html.indexOf('<head>');
+    if(idx<0) return html;
+    return html.slice(0,idx+6)+inject+html.slice(idx+6);
+  }catch(e){ return html; }
+};
+
+function isleSaveFrameWindows(){
+  var out=[];
+  try{
+    var frames=document.querySelectorAll('.win[data-app="isle"] iframe');
+    for(var i=0;i<frames.length;i++) if(frames[i].contentWindow) out.push(frames[i].contentWindow);
+  }catch(e){}
+  return out;
+}
+function refreshIsleFrame(win){
+  try{
+    var frames=document.querySelectorAll('.win[data-app="isle"] iframe');
+    for(var i=0;i<frames.length;i++){
+      if(frames[i].contentWindow===win){
+        var html=(window.RUBY_ISLE_HTML||'');
+        var inj=(typeof window.__isleInjectSaveBridge==='function')?window.__isleInjectSaveBridge(html):html;
+        frames[i].src=URL.createObjectURL(new Blob([inj],{type:'text/html'}));
+      }
+    }
+  }catch(e){}
+}
+var isleSaveTokens=new Map();
+window.addEventListener('message',function(e){
+  var d=e&&e.data;
+  if(!d||d.tag!=='rubyisle-save') return;
+  var srcWin=e.source;
+  if(!srcWin) return;
+  var live=isleSaveFrameWindows();
+  if(live.indexOf(srcWin)<0) return; /* only real Black Isle frames */
+  if(d.type==='save-hello'){
+    isleSaveTokens.forEach(function(rec,win){ if(live.indexOf(win)<0) isleSaveTokens.delete(win); });
+    var rec=isleSaveTokens.get(srcWin);
+    if(!rec){ rec={token:'sv'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}; isleSaveTokens.set(srcWin,rec); }
+    try{ srcWin.postMessage({tag:'rubyisle-save',type:'save-init',token:rec.token},'*'); }catch(err){}
+    return;
+  }
+  var r=isleSaveTokens.get(srcWin);
+  if(!r||!d.token||d.token!==r.token) return;
+  if(ISLE_SAVE_KEYS.indexOf(d.key)<0) return;
+  if(d.type==='save-write'){ try{ localStorage.setItem(d.key,String(d.value)); }catch(err){} }
+  else if(d.type==='save-clear'){
+    try{ localStorage.removeItem(d.key); }catch(err){}
+    if(d.key==='rubyisle.save.v1') refreshIsleFrame(srcWin);
+  }
+});
+window.__rubyIsleSaveBridge={ keys: ISLE_SAVE_KEYS.slice(), inject: window.__isleInjectSaveBridge };
+})();
+</script>
 </body>
 </html>
